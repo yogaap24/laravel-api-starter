@@ -1,9 +1,9 @@
 # Laravel API Starter
 
-Pure API package for Laravel **11 / 12 / 13** (PHP **^8.3**).
+Pure API package for Laravel **12.77+ / 13.46+** (PHP **^8.3**).
 
 Scaffold CRUD + OpenAPI/Swagger, service layer, UUID models, datatable macro.
-**2.2** adds column-driven generation, modules, RBAC adapter, SSO. Modules (`module:*`) are the **recommended structure** for new APIs; the flat `api:*` surface remains fully supported and unchanged.
+**2.2** added column-driven generation, modules, RBAC adapter, SSO. Modules (`module:*`) are the **recommended structure** for new APIs; the flat `api:*` surface remains fully supported and unchanged.
 
 ---
 
@@ -344,7 +344,7 @@ Typed filter DTO: `Kindharika\ApiStarter\Support\DatatableFilter::fromRequest($r
 
 - FormRequests validate scaffold fields; add policies for real apps
 - Prefer `$fillable`; never mass-assign secrets
-- **On 2.2.9 or older, upgrade now** to 2.2.10. Older versions allow data loss through list endpoints, without login on public routes (see [CHANGELOG.md](CHANGELOG.md))
+- **On 2.2.9 or older, upgrade now**: to 3.x, or to 2.2.10 if you are still on Laravel 11. Older versions allow data loss through list endpoints, without login on public routes (see [CHANGELOG.md](CHANGELOG.md))
 - Datatable validates relation and column names from the request and answers 422 for unsafe ones; `$hidden` columns are rejected, also on related models. Relation methods need a declared return type (`: BelongsTo`). `%`/`_` in search terms are escaped
 - Any other column can still be searched, filtered and sorted by the client: add sensitive columns to `$hidden`, or restrict the accepted names in your service
 - SSO: provider allowlist; Google `id_token` audience checked
@@ -361,15 +361,18 @@ Run at least PHP **8.3.37**, **8.4.28** or **8.5.13** (19 November 2026). They i
 
 ## Versioning
 
-| Package | PHP  | Laravel      |
-| ------- | ---- | ------------ |
-| 2.2.x   | ^8.3 | 11 / 12 / 13 |
-| 2.1.x   | ^8.3 | 11 / 12 / 13 |
-| 1.x     | ^8.2 | 11 / 12      |
+| Package | PHP  | Laravel         |
+| ------- | ---- | --------------- |
+| 3.x     | ^8.3 | 12.77+ / 13.46+ |
+| 2.2.x   | ^8.3 | 11 / 12 / 13    |
+| 2.1.x   | ^8.3 | 11 / 12 / 13    |
+| 1.x     | ^8.2 | 11 / 12         |
 
 ```bash
-composer require kindharika/laravel-api-starter:^2.2.10
+composer require kindharika/laravel-api-starter:^3.0
 ```
+
+Still on Laravel 11: `composer require kindharika/laravel-api-starter:^2.2.10`.
 
 See [CHANGELOG.md](CHANGELOG.md).
 

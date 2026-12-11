@@ -4,6 +4,12 @@ on:
   push:
     branches: [master, main]
   pull_request:
+  # Advisories are published without a push here, so audit on a timer as well.
+  schedule:
+    - cron: '17 4 * * 1'
+
+permissions:
+  contents: read
 
 jobs:
   validate:
@@ -19,3 +25,43 @@ jobs:
 
       - name: Validate composer.json
         run: composer validate --strict --no-check-publish
+
+  test:
+    name: Laravel ${{ matrix.laravel }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - laravel: '12'
+            testbench: '^10.14'
+          - laravel: '13'
+            testbench: '^11.4'
+    env:
+      LARAVEL: ${{ matrix.laravel }}
+      TESTBENCH: ${{ matrix.testbench }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite
+          coverage: none
+
+      # Each Testbench major requires exactly one Laravel major.
+      - name: Install dependencies
+        run: |
+          composer require --dev --no-update "orchestra/testbench:${TESTBENCH}"
+          composer install --no-interaction --no-progress
+
+      - name: Confirm the Laravel major
+        run: |
+          composer show laravel/framework | grep -E "^versions +: \* v${LARAVEL}\."
+
+      - name: Run tests
+        run: vendor/bin/phpunit
+
+      - name: Audit dependencies
+        run: composer audit

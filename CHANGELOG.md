@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-12
+
+Includes the datatable fix from 2.2.10.
+
+### Security
+- **Laravel floor raised past known vulnerabilities**: the old constraints (`^11.0 || ^12.0 || ^13.0`) allowed framework versions affected by, among others, CVE-2026-142650 (SQL injection in the PostgreSQL query grammar), CVE-2026-142612 (denial of service via a crafted JSON request body), CVE-2026-48019 (CRLF injection through the default `email` rule) and CVE-2026-114509 (authentication bypass in the token-based API guard). 12.77.0 and 13.46.0 contain the fixes for all of them
+- CI runs `composer audit` against Laravel 12 and 13 on every push and pull request, and weekly so that new advisories surface without a push
+
+### Changed
+- **Breaking**: `illuminate/*` is now `^12.77 || ^13.46`. Run `composer require kindharika/laravel-api-starter:^3.0 --with-all-dependencies` in the host app
+- Dev dependencies: `orchestra/testbench` `^10.14 || ^11.4`, `phpunit/phpunit` `^11.5.50 || ^12.5.22`
+- CI runs the test suite on Laravel 12 and 13 (PHP 8.3)
+- The PHP constraint stays `^8.3`, because distributions backport security fixes without changing the patch number. See the README for the minimum patched PHP releases
+
+### Removed
+- **Breaking**: Laravel 11 support. Laravel 11 no longer receives fixes, and CVE-2026-142650, CVE-2026-142612 and CVE-2026-48019 have no patched 11.x release. Apps that cannot leave Laravel 11 yet should use 2.2.10
+
 ## [2.2.10] - 2026-12-12
 
 **Upgrade as soon as possible.** All earlier versions are affected.
@@ -209,6 +226,7 @@ These follow from the validation and can affect existing requests:
 ### Added
 - Initial release: BaseModel, BaseService, BaseApiController, datatable macro, scaffold commands, FCM helpers
 
+[3.0.0]: https://github.com/yogaap24/laravel-api-starter/compare/2.2.10...3.0.0
 [2.2.10]: https://github.com/yogaap24/laravel-api-starter/compare/2.2.9...2.2.10
 [2.2.9]: https://github.com/yogaap24/laravel-api-starter/compare/2.2.8...2.2.9
 [2.2.8]: https://github.com/yogaap24/laravel-api-starter/compare/2.2.7...2.2.8
