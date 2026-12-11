@@ -7,7 +7,9 @@ namespace Kindharika\ApiStarter\Macros;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
+use Kindharika\ApiStarter\Exceptions\InvalidDatatableColumnException;
+use Kindharika\ApiStarter\Support\DatatableColumn;
+use Kindharika\ApiStarter\Support\DatatableColumnGuard;
 
 /**
  * Registers Eloquent Builder::datatable() macro for search / filter / sort / date range.
@@ -26,7 +28,12 @@ use Illuminate\Support\Str;
  *     entries?: int|string
  * }
  *
- * Usage: Model::query()->datatable($request->all())->paginate(15);
+ * Usage:
+ *   $filter = DatatableFilter::fromRequest($request);
+ *   Model::query()->datatable($filter->toArray())->paginate($filter->entries);
+ *
+ * Column names come from the client and are approved by DatatableColumnGuard. Relation methods must
+ * declare their return type (e.g. ": BelongsTo") to be searchable or filterable.
  */
 class DatatableMacro
 {
@@ -41,6 +48,8 @@ class DatatableMacro
          * @param  array<string, mixed>  $request
          * @param  bool  $useSort
          * @return Builder
+         *
+         * @throws InvalidDatatableColumnException
          */
         Builder::macro('datatable', function (array $request = [], bool $useSort = true) {
             /** @var Builder $query */
@@ -48,7 +57,8 @@ class DatatableMacro
 
             $searchColumns = blank($request['search_columns'] ?? null) ? [] : explode(',', (string) $request['search_columns']);
             $searchKey = (string) ($request['search_key'] ?? '');
-            $sortColumn = $request['sort_column'] ?? config('api-starter.datatable.default_sort_column', 'created_at');
+            $defaultSortColumn = config('api-starter.datatable.default_sort_column', 'created_at');
+            $sortColumn = (string) ($request['sort_column'] ?? $defaultSortColumn);
             $sortType = $request['sort_type'] ?? config('api-starter.datatable.default_sort_direction', 'desc');
             $filterColumns = blank($request['filter_columns'] ?? null) ? [] : explode(',', (string) $request['filter_columns']);
             $filterKeys = blank($request['filter_keys'] ?? null) ? [] : explode(',', (string) $request['filter_keys']);
@@ -56,68 +66,62 @@ class DatatableMacro
             $filterDateStart = $request['filter_date_start'] ?? null;
             $filterDateEnd = $request['filter_date_end'] ?? null;
 
-            $operator = DatatableMacro::resolveSearchOperator();
+            // Every name is approved before the first clause is added, so a rejected request leaves the query untouched.
+            $guard = new DatatableColumnGuard($query->getModel());
 
-            if (! empty($searchColumns) && $searchKey !== '') {
-                $escaped = addcslashes($searchKey, '%_\\');
-                $query = $query->where(function ($q) use ($searchColumns, $escaped, $operator) {
-                    foreach ($searchColumns as $searchColumn) {
-                        $searchColumn = trim($searchColumn);
-                        if ($searchColumn === '') {
-                            continue;
-                        }
+            /** @var list<DatatableColumn> $searches */
+            $searches = [];
+            foreach ($searchKey === '' ? [] : $searchColumns as $searchColumn) {
+                $searchColumn = trim($searchColumn);
+                if ($searchColumn !== '') {
+                    $searches[] = $guard->searchable($searchColumn);
+                }
+            }
 
-                        if (str_contains($searchColumn, '.')) {
-                            $dir = Str::camel(Str::beforeLast($searchColumn, '.'));
-                            $col = Str::afterLast($searchColumn, '.');
-                            $q->orWhereHas($dir, function ($q2) use ($col, $escaped, $operator) {
-                                $q2->where($col, $operator, "%{$escaped}%");
-                            });
-                        } else {
-                            $q->orWhere($searchColumn, $operator, "%{$escaped}%");
-                        }
+            /** @var list<array{DatatableColumn, string}> $filters */
+            $filters = [];
+            foreach ($filterColumns as $i => $filterColumn) {
+                $filterColumn = trim($filterColumn);
+                if ($filterColumn !== '' && isset($filterKeys[$i])) {
+                    $filters[] = [$guard->searchable($filterColumn), $filterKeys[$i]];
+                }
+            }
+
+            $filtersDate = ! blank($filterDateColumn) && (! blank($filterDateStart) || ! blank($filterDateEnd));
+            if ($filtersDate) {
+                $filterDateColumn = $guard->sortable((string) $filterDateColumn);
+            }
+
+            // The default sort comes from the host's config, not the client: a model hiding created_at must still list.
+            if ($useSort && $sortColumn !== $defaultSortColumn) {
+                $guard->sortable($sortColumn);
+            }
+
+            if ($searches !== []) {
+                $operator = DatatableMacro::resolveSearchOperator();
+                $pattern = '%' . addcslashes($searchKey, '%_\\') . '%';
+                $matches = static fn (Builder $q, string $column): Builder => $q->where($column, $operator, $pattern);
+
+                $query->where(function (Builder $group) use ($searches, $matches): void {
+                    foreach ($searches as $search) {
+                        $group->orWhere(fn (Builder $q) => $search->constrain($q, $matches));
                     }
                 });
             }
 
-            if (! empty($filterColumns) && ! empty($filterKeys)) {
-                $query = $query->where(function ($q) use ($filterColumns, $filterKeys) {
-                    $size = count($filterColumns);
-                    for ($i = 0; $i < $size; $i++) {
-                        $filterColumn = trim((string) $filterColumns[$i]);
-                        $filterKey = $filterKeys[$i] ?? null;
-
-                        if ($filterColumn === '' || $filterKey === null) {
-                            continue;
-                        }
-
-                        if (str_contains($filterColumn, '.')) {
-                            $dir = Str::camel(Str::beforeLast($filterColumn, '.'));
-                            $col = Str::afterLast($filterColumn, '.');
-                            $q->whereHas($dir, function ($q2) use ($col, $filterKey) {
-                                if (str_contains((string) $filterKey, '|')) {
-                                    $q2->whereIn($col, explode('|', (string) $filterKey));
-                                } elseif ($filterKey === 'null') {
-                                    $q2->whereNull($col);
-                                } else {
-                                    $q2->where($col, $filterKey);
-                                }
-                            });
-                        } else {
-                            if (str_contains((string) $filterKey, '|')) {
-                                $q->whereIn($filterColumn, explode('|', (string) $filterKey));
-                            } elseif ($filterKey === 'null') {
-                                $q->whereNull($filterColumn);
-                            } else {
-                                $q->where($filterColumn, $filterKey);
-                            }
-                        }
-                    }
-                });
+            foreach ($filters as [$filter, $filterKey]) {
+                $query->where(fn (Builder $group) => $filter->constrain(
+                    $group,
+                    static fn (Builder $q, string $column): Builder => match (true) {
+                        str_contains($filterKey, '|') => $q->whereIn($column, explode('|', $filterKey)),
+                        $filterKey === 'null' => $q->whereNull($column),
+                        default => $q->where($column, $filterKey),
+                    },
+                ));
             }
 
-            if (! blank($filterDateColumn) && (! blank($filterDateStart) || ! blank($filterDateEnd))) {
-                $query = $query->where(function ($q) use ($filterDateColumn, $filterDateStart, $filterDateEnd) {
+            if ($filtersDate) {
+                $query->where(function (Builder $q) use ($filterDateColumn, $filterDateStart, $filterDateEnd): void {
                     if (! blank($filterDateStart)) {
                         $q->where($filterDateColumn, '>=', Carbon::parse($filterDateStart)->toDateTimeString());
                     }
@@ -128,8 +132,7 @@ class DatatableMacro
             }
 
             if ($useSort) {
-                $direction = strtolower((string) $sortType) === 'asc' ? 'asc' : 'desc';
-                $query->orderBy((string) $sortColumn, $direction);
+                $query->orderBy($sortColumn, strtolower((string) $sortType) === 'asc' ? 'asc' : 'desc');
             }
 
             return $query;

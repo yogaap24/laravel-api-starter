@@ -5,6 +5,26 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.10] - 2026-12-12
+
+**Upgrade as soon as possible.** All earlier versions are affected.
+
+### Security
+- **Unauthenticated data loss through list endpoints**: `Builder::datatable()` used relation names from the query string without checking them, so a request to a list endpoint could delete all rows of the underlying table. On public routes no login was needed. Every endpoint that passes request input to `datatable()` is affected, including all scaffolded list endpoints
+- Relation and column names in `search_columns`, `filter_columns`, `sort_column` and `filter_date_column` are now validated before the query is built. An unsafe name returns HTTP 422
+- Columns listed in a model's `$hidden` are rejected, also on related models, so their values can no longer be probed through search, filter or sort
+
+### Changed
+These follow from the validation and can affect existing requests:
+- A relation is only accepted if its method declares an Eloquent `Relation` return type (for example `: BelongsTo`) or is registered with `resolveRelationUsing()`. Add the return type to relation methods that lack it
+- `MorphTo` relations are not accepted
+- `table.column` in `sort_column` and `filter_date_column` only works for the model's own table. To sort by a joined table, call `datatable($filter->toArray(), useSort: false)` and add the `orderBy()` in the service
+- JSON paths still work when every segment is a plain identifier (`meta->address->city`). Numeric and hyphenated segments (`tags->0`) are rejected
+- Columns reached through a relation are now qualified with the related table, so pivot and through-table columns can no longer be filtered through a relation name. Filter those in the service
+
+### Added
+- Test suite under `tests/` (PHPUnit + Testbench)
+
 ## [2.2.9] - 2026-08-02
 
 ### Removed
@@ -189,6 +209,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Initial release: BaseModel, BaseService, BaseApiController, datatable macro, scaffold commands, FCM helpers
 
+[2.2.10]: https://github.com/yogaap24/laravel-api-starter/compare/2.2.9...2.2.10
 [2.2.9]: https://github.com/yogaap24/laravel-api-starter/compare/2.2.8...2.2.9
 [2.2.8]: https://github.com/yogaap24/laravel-api-starter/compare/2.2.7...2.2.8
 [2.2.4]: https://github.com/yogaap24/laravel-api-starter/compare/2.2.3...2.2.4
